@@ -30,6 +30,8 @@ import {
   type CloudActivation,
 } from "../../lib/cloudSync";
 import { getSupabase, isSupabaseConfigured } from "../../lib/supabase";
+import { runMonthlyRenewalReminderJob } from "../../member/checkoutScaffold";
+import { listPasses } from "../../member/passesStore";
 
 function formatEuro(value: number) {
   return new Intl.NumberFormat("it-IT", {
@@ -71,6 +73,7 @@ export function AdminActivationsPage() {
   const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>("sede");
   const [note, setNote] = useState("Pagamento in sede");
   const [message, setMessage] = useState("");
+  const [reminderJobNote, setReminderJobNote] = useState("");
   const [accessChoice, setAccessChoice] = useState<"pack4" | "pack8" | "monthly">("pack4");
   const [participantId, setParticipantId] = useState("");
   const [activationKind, setActivationKind] = useState<"access" | "course">("access");
@@ -712,6 +715,28 @@ export function AdminActivationsPage() {
           </fieldset>
         </form>
       )}
+
+      <h2 className="admin-subhead">Promemoria rinnovo mensile</h2>
+      <p className="lede">
+        Trigger mock del job mensile: crea i promemoria in area socio per le quote in scadenza.
+        In produzione sarà uno scheduler; Stripe Checkout arriverà dopo.
+      </p>
+      <div className="admin-table-actions" style={{ marginBottom: 24 }}>
+        <button
+          type="button"
+          onClick={() => {
+            const result = runMonthlyRenewalReminderJob(listPasses());
+            setReminderJobNote(
+              result.created > 0
+                ? `Creati ${result.created} promemoria per questo ciclo.`
+                : "Nessun nuovo promemoria: nessun abbonamento mensile in scadenza o già notificati.",
+            );
+          }}
+        >
+          Esegui job promemoria (mock)
+        </button>
+      </div>
+      {reminderJobNote ? <p className="admin-form-note">{reminderJobNote}</p> : null}
 
       <h2 className="admin-subhead">Richieste di rinnovo</h2>
       {renewals.length === 0 ? (

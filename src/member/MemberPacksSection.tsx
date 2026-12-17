@@ -1,13 +1,37 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PackQrCode } from "../components/PackQrCode";
-import type { MemberEntryPack } from "../lib/entryPacks";
+import {
+  isEntryPackExhausted,
+  type MemberEntryPack,
+} from "../lib/entryPacks";
+import { mockStartStripeCheckout } from "./checkoutScaffold";
 
 type Props = {
   packs: MemberEntryPack[];
   loading: boolean;
+  memberEmail: string;
 };
 
-export function MemberPacksSection({ packs, loading }: Props) {
+export function MemberPacksSection({ packs, loading, memberEmail }: Props) {
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [choosingId, setChoosingId] = useState<string | null>(null);
+
+  function buyMore(pack: MemberEntryPack, entries: 4 | 8) {
+    // TODO Stripe: aprire Checkout Session per Price ID pack4 / pack8 del prodotto.
+    const result = mockStartStripeCheckout({
+      kind: "pack_entries",
+      sourceId: pack.id,
+      productId: pack.product_id,
+      activitySlug: pack.product_slug,
+      activityTitle: pack.product_title,
+      memberEmail,
+      entries,
+    });
+    setChoosingId(null);
+    setNotes((current) => ({ ...current, [pack.id]: result.message }));
+  }
+
   return (
     <section className="member-packs">
       <p className="eyebrow">I miei pacchetti</p>
@@ -19,7 +43,9 @@ export function MemberPacksSection({ packs, loading }: Props) {
         <ul className="member-pack-list">
           {packs.map((pack) => {
             const left = Math.max(0, pack.entries_total - pack.entries_used);
-            const usable = pack.status === "active" && left > 0;
+            const exhausted = isEntryPackExhausted(pack);
+            const usable = pack.status === "active" && left > 0 && !exhausted;
+            const choosing = choosingId === pack.id;
             return (
               <li key={pack.id} className="member-pass">
                 <div className="member-pass-media">
@@ -47,7 +73,11 @@ export function MemberPacksSection({ packs, loading }: Props) {
                   <p className="card-kicker">Laboratorio</p>
                   <h2>{pack.product_title}</h2>
                   <p className={`member-status${usable ? "" : " is-expired"}`}>
-                    {usable ? "Attivo" : pack.status === "exhausted" ? "Esaurito" : "Non utilizzabile"}
+                    {usable
+                      ? "Attivo"
+                      : exhausted || pack.status === "exhausted"
+                        ? "Esaurito"
+                        : "Non utilizzabile"}
                   </p>
                   <dl className="pass-counts pass-counts-course">
                     <div>
@@ -67,12 +97,49 @@ export function MemberPacksSection({ packs, loading }: Props) {
                       <dd>{left}</dd>
                     </div>
                   </dl>
-                  {pack.product_slug ? (
-                    <div className="member-pass-actions">
+                  <div className="member-pass-actions">
+                    {pack.product_slug ? (
                       <Link className="member-back" to={`/attivita/${pack.product_slug}`}>
                         Apri la scheda
                       </Link>
+                    ) : null}
+                    {exhausted ? (
+                      <button
+                        type="button"
+                        className="btn member-renew"
+                        onClick={() =>
+                          setChoosingId((current) => (current === pack.id ? null : pack.id))
+                        }
+                      >
+                        Acquista altri ingressi
+                      </button>
+                    ) : null}
+                  </div>
+                  {choosing ? (
+                    <div className="member-pack-buy" role="group" aria-label="Scegli pacchetto">
+                      <p className="member-note">
+                        Scegli un nuovo pacchetto. Il pagamento con Stripe arriverà a breve.
+                      </p>
+                      <div className="member-pack-buy-actions">
+                        <button
+                          type="button"
+                          className="btn member-renew"
+                          onClick={() => buyMore(pack, 4)}
+                        >
+                          Pacchetto 4 ingressi
+                        </button>
+                        <button
+                          type="button"
+                          className="btn member-renew"
+                          onClick={() => buyMore(pack, 8)}
+                        >
+                          Pacchetto 8 ingressi
+                        </button>
+                      </div>
                     </div>
+                  ) : null}
+                  {notes[pack.id] ? (
+                    <p className="member-renew-note">{notes[pack.id]}</p>
                   ) : null}
                 </div>
               </li>

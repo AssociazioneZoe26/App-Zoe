@@ -36,6 +36,7 @@ type ProductRow = {
   price_pack10: number | null;
   price_monthly: number | null;
   price_course: number | null;
+  stripe_price_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -82,6 +83,7 @@ export function mapProductRowToCatalog(row: ProductRow): CatalogProduct {
     pricePack10: numOrUndef(row.price_pack10),
     priceMonthly: numOrUndef(row.price_monthly),
     priceCourse: numOrUndef(row.price_course),
+    stripePriceId: row.stripe_price_id?.trim() || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -281,6 +283,7 @@ export async function syncProductToSupabase(product: {
   pricePack10?: number;
   priceMonthly?: number;
   priceCourse?: number;
+  stripePriceId?: string;
 }) {
   if (!isSupabaseConfigured()) return { ok: false as const, error: "not_configured" };
   const supabase = getSupabase();
@@ -321,6 +324,7 @@ export async function syncProductToSupabase(product: {
     price_pack10: product.pricePack10 ?? null,
     price_monthly: product.priceMonthly ?? null,
     price_course: product.priceCourse ?? null,
+    stripe_price_id: product.stripePriceId?.trim() || null,
   };
 
   const { data: existing } = await supabase

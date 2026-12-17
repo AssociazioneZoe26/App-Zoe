@@ -49,6 +49,7 @@ const emptyForm = {
   pricePack4: "",
   pricePack8: "",
   priceMonthly: "",
+  stripePriceId: "",
 };
 
 function priceToField(value: number | undefined) {
@@ -122,6 +123,7 @@ export function AdminProductFormPage() {
       pricePack4: priceToField(existing.pricePack5),
       pricePack8: priceToField(existing.pricePack10),
       priceMonthly: priceToField(existing.priceMonthly),
+      stripePriceId: existing.stripePriceId || "",
     });
   }, [existing]);
 
@@ -250,6 +252,7 @@ export function AdminProductFormPage() {
           pack8: fieldToPrice(form.pricePack8),
           monthly: fieldToPrice(form.priceMonthly),
         }),
+        stripePriceId: form.stripePriceId.trim() || undefined,
       },
       existing?.id,
     );
@@ -710,6 +713,20 @@ export function AdminProductFormPage() {
               </label>
             </div>
           )}
+          <label>
+            ID prezzo Stripe
+            <input
+              type="text"
+              value={form.stripePriceId}
+              onChange={(event) => update("stripePriceId", event.target.value)}
+              placeholder="price_…"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <p className="admin-form-note">
+            Solo anagrafica per il futuro Checkout. Nessun pagamento Stripe collegato ancora.
+          </p>
         </fieldset>
 
         {error ? <p className="admin-form-error">{error}</p> : null}

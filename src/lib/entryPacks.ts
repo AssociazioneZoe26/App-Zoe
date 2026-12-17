@@ -32,6 +32,7 @@ export type MemberEntryPack = {
   status: string;
   entries_total: number;
   entries_used: number;
+  product_id?: string;
   product_title: string;
   product_slug: string;
   product_image: string;
@@ -39,14 +40,32 @@ export type MemberEntryPack = {
   participant_name: string;
 };
 
+export function isEntryPackExhausted(pack: MemberEntryPack) {
+  return isExhaustedEntryPack(pack) || (pack.entries_used >= pack.entries_total && pack.entries_total > 0);
+}
+
+function isPackSizeOk(pack: { entries_total: number }) {
+  return pack.entries_total === 4 || pack.entries_total === 8;
+}
+
 function isCurrentEntryPack(pack: {
   status: string;
   entries_total: number;
   entries_used: number;
 }) {
   if (pack.status !== "active") return false;
-  if (pack.entries_total !== 4 && pack.entries_total !== 8) return false;
+  if (!isPackSizeOk(pack)) return false;
   return pack.entries_used < pack.entries_total;
+}
+
+function isExhaustedEntryPack(pack: {
+  status: string;
+  entries_total: number;
+  entries_used: number;
+}) {
+  if (!isPackSizeOk(pack)) return false;
+  if (pack.status === "exhausted") return true;
+  return pack.entries_used >= pack.entries_total;
 }
 
 function currentMemberPacks(packs: MemberEntryPack[]) {
@@ -58,6 +77,22 @@ function currentMemberPacks(packs: MemberEntryPack[]) {
     if (!byChild.has(key)) byChild.set(key, pack);
   }
   return [...byChild.values()];
+}
+
+/** Un pack attivo e, se esaurito, il più recente per bambino/prodotto (per “Acquista altri”). */
+function memberPacksForArea(packs: MemberEntryPack[]) {
+  const active = currentMemberPacks(packs.filter(isCurrentEntryPack));
+  const activeKeys = new Set(
+    active.map((pack) => `${pack.product_slug}::${pack.participant_id || "titolare"}`),
+  );
+  const exhausted = packs.filter(isExhaustedEntryPack);
+  const exhaustedByChild = new Map<string, MemberEntryPack>();
+  for (const pack of exhausted) {
+    const key = `${pack.product_slug}::${pack.participant_id || "titolare"}`;
+    if (activeKeys.has(key) || exhaustedByChild.has(key)) continue;
+    exhaustedByChild.set(key, pack);
+  }
+  return [...active, ...exhaustedByChild.values()];
 }
 
 export async function lookupEntryPackQr(raw: string) {
@@ -94,14 +129,15 @@ export async function fetchMemberEntryPacks(userId: string): Promise<MemberEntry
   const { data, error } = await getSupabase()
     .from("entry_packs")
     .select(
-      "id, scan_token, status, entries_total, entries_used, participant_id, products(title, slug, preview_image), participants(first_name, last_name)",
+      "id, scan_token, status, entries_total, entries_used, participant_id, products(title, slug, preview_image, id), participants(first_name, last_name)",
     )
     .eq("user_id", userId)
-    .eq("status", "active")
+    .in("status", ["active", "exhausted"])
     .order("created_at", { ascending: false });
   if (error || !data) return [];
   const mapped = data.map((row) => {
     const product = row.products as {
+      id?: string;
       title?: string;
       slug?: string;
       preview_image?: string;
@@ -114,6 +150,7 @@ export async function fetchMemberEntryPacks(userId: string): Promise<MemberEntry
       status: row.status as string,
       entries_total: Number(row.entries_total) || 0,
       entries_used: Number(row.entries_used) || 0,
+      product_id: product?.id || "",
       product_title: product?.title || "Laboratorio",
       product_slug: product?.slug || "",
       product_image: product?.preview_image || "",
@@ -121,7 +158,7 @@ export async function fetchMemberEntryPacks(userId: string): Promise<MemberEntry
       participant_name: child || "Titolare",
     };
   });
-  return currentMemberPacks(mapped.filter(isCurrentEntryPack));
+  return memberPacksForArea(mapped);
 }
 
 export async function fetchPackConsumptions(packId: string): Promise<EntryConsumptionRow[]> {

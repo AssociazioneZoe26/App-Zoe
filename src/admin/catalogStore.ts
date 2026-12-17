@@ -157,6 +157,7 @@ export function saveProduct(input: ProductInput, id?: string): CatalogProduct {
       slug: input.slug?.trim()
         ? uniqueSlug(input.slug, current.id)
         : current.slug,
+      stripePriceId: input.stripePriceId?.trim() || undefined,
       coursePreviewVideoUrl:
         input.kind === "online" ? input.coursePreviewVideoUrl?.trim() || "" : "",
       coursePreviewSeconds:
@@ -178,6 +179,7 @@ export function saveProduct(input: ProductInput, id?: string): CatalogProduct {
     ...input,
     id: makeId("prod"),
     slug: uniqueSlug(input.slug || input.title),
+    stripePriceId: input.stripePriceId?.trim() || undefined,
     coursePreviewVideoUrl:
       input.kind === "online" ? input.coursePreviewVideoUrl?.trim() || "" : "",
     coursePreviewSeconds: input.kind === "online" ? input.coursePreviewSeconds : undefined,

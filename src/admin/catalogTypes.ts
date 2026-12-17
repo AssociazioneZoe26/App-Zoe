@@ -53,6 +53,11 @@ export type CatalogProduct = {
   priceMonthly?: number;
   /** Costo del corso intero (€) */
   priceCourse?: number;
+  /**
+   * ID prezzo Stripe (price_…), solo anagrafica per il futuro Checkout.
+   * Nessuna chiamata API Stripe finché non si collega il pagamento.
+   */
+  stripePriceId?: string;
   createdAt: string;
   updatedAt: string;
 };

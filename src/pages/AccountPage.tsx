@@ -10,9 +10,18 @@ import { fetchMemberEntryPacks, type MemberEntryPack } from "../lib/entryPacks";
 import { MemberPacksSection } from "../member/MemberPacksSection";
 import { ParticipantsPanel } from "../member/ParticipantsPanel";
 import {
+  dismissMonthlyReminder,
+  getActiveRemindersForMember,
+  mockStartStripeCheckout,
+  runMonthlyRenewalReminderJob,
+  shouldShowMonthlyRenewalReminder,
+  type MonthlyRenewalReminder,
+} from "../member/checkoutScaffold";
+import {
   canRenewPass,
   getPassesForMember,
   isPassAccessExpired,
+  listPasses,
   monthlyRenewAvailableAt,
   passCounts,
   resolvePassPlan,
@@ -59,6 +68,7 @@ export function AccountPage() {
   const [passes, setPasses] = useState<MemberPass[]>([]);
   const [entryPacks, setEntryPacks] = useState<MemberEntryPack[]>([]);
   const [renewNotes, setRenewNotes] = useState<Record<string, string>>({});
+  const [reminders, setReminders] = useState<MonthlyRenewalReminder[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(false);
 
   useEffect(() => {
@@ -72,6 +82,9 @@ export function AccountPage() {
       return;
     }
     syncMemberPassesFromActivations();
+    // Job mock mensile: in produzione sarà uno scheduler; qui scatta all’ingresso in area.
+    runMonthlyRenewalReminderJob(listPasses());
+    setReminders(getActiveRemindersForMember(session.email));
     const local = getPassesForMember(session.email).filter(
       (pass) => pass.passKind !== "entries" && pass.plan !== "pack",
     );
@@ -150,20 +163,36 @@ export function AccountPage() {
         if (pack.product_slug) await loadActivity(pack.product_slug);
       }
 
-      setPasses(
-        mergePassesBySlug(getPassesForMember(session.email), remote).filter(
-          (pass) => pass.passKind !== "entries" && pass.plan !== "pack",
-        ),
+      const merged = mergePassesBySlug(getPassesForMember(session.email), remote).filter(
+        (pass) => pass.passKind !== "entries" && pass.plan !== "pack",
       );
+      setPasses(merged);
+      runMonthlyRenewalReminderJob([...listPasses(), ...merged]);
+      setReminders(getActiveRemindersForMember(session.email));
       setLoadingRemote(false);
     })();
   }, [session]);
 
+  function startMonthlyCheckout(pass: MemberPass) {
+    // TODO Stripe: aprire Checkout Session (quota mensile / Price ID prodotto).
+    const result = mockStartStripeCheckout({
+      kind: "monthly_renewal",
+      sourceId: pass.id,
+      productId: pass.productId,
+      activitySlug: pass.activitySlug,
+      activityTitle: pass.activityTitle,
+      memberEmail: session!.email,
+    });
+    setRenewNotes((current) => ({ ...current, [pass.id]: result.message }));
+  }
+
   async function requestRenew(pass: MemberPass) {
-    const label =
-      pass.plan === "monthly"
-        ? "abbonamento mensile"
-        : "pacchetto ingressi";
+    if (resolvePassPlan(pass) === "monthly") {
+      startMonthlyCheckout(pass);
+      return;
+    }
+
+    const label = "pacchetto ingressi";
 
     if (!isSupabaseConfigured()) {
       setRenewNotes((current) => ({
@@ -210,6 +239,11 @@ export function AccountPage() {
       [pass.id]:
         "Richiesta inviata a Team Zoe. Il rinnovo dell’abbonamento, un nuovo pacchetto o un nuovo corso si pagheranno da qui con Stripe.",
     }));
+  }
+
+  function onDismissReminder(reminder: MonthlyRenewalReminder) {
+    dismissMonthlyReminder(reminder.id);
+    setReminders(getActiveRemindersForMember(session!.email));
   }
 
   if (!ready) {
@@ -277,7 +311,59 @@ export function AccountPage() {
 
         <ParticipantsPanel guardianId={session.id} enabled />
 
-        <MemberPacksSection packs={entryPacks} loading={loadingRemote} />
+        {reminders.length > 0 ? (
+          <section className="member-renewal-reminders" aria-label="Promemoria rinnovo mensile">
+            <p className="eyebrow eyebrow-red">Promemoria</p>
+            <h2>Quota mensile laboratorio</h2>
+            <ul className="member-reminder-list">
+              {reminders.map((reminder) => {
+                const pass = passes.find((item) => item.id === reminder.passId);
+                const expired =
+                  pass != null
+                    ? isPassAccessExpired(pass) || pass.status === "expired"
+                    : Date.parse(reminder.expiresAt) <= Date.now();
+                return (
+                  <li key={reminder.id} className="member-reminder-card">
+                    <p className="member-note">
+                      {expired
+                        ? `L’abbonamento mensile per “${reminder.activityTitle}” è scaduto.`
+                        : `L’abbonamento mensile per “${reminder.activityTitle}” scade il ${formatDate(
+                            new Date(reminder.expiresAt),
+                          )}.`}
+                    </p>
+                    <div className="member-pass-actions">
+                      {pass ? (
+                        <button
+                          type="button"
+                          className="btn member-renew"
+                          onClick={() => startMonthlyCheckout(pass)}
+                        >
+                          Rinnova
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="member-back"
+                        onClick={() => onDismissReminder(reminder)}
+                      >
+                        Nascondi
+                      </button>
+                    </div>
+                    {pass && renewNotes[pass.id] ? (
+                      <p className="member-renew-note">{renewNotes[pass.id]}</p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+
+        <MemberPacksSection
+          packs={entryPacks}
+          loading={loadingRemote}
+          memberEmail={session.email}
+        />
 
         {passes.length === 0 ? (
           <p className="lede">
@@ -306,7 +392,12 @@ export function AccountPage() {
               const accessExpired = fromCard
                 ? pass.status === "expired" || isPastEndDate(courseEnd)
                 : isPassAccessExpired(pass);
-              const showRenew = plan !== "course" && plan !== "none" && canRenewPass(pass);
+              const monthlyDueSoon =
+                plan === "monthly" && shouldShowMonthlyRenewalReminder(pass);
+              const showRenew =
+                plan !== "course" &&
+                plan !== "none" &&
+                (canRenewPass(pass) || monthlyDueSoon);
               const statusLabel =
                 pass.status === "expired" || accessExpired
                   ? plan === "monthly" || plan === "course"
@@ -314,7 +405,9 @@ export function AccountPage() {
                     : plan === "pack"
                       ? "Esaurito"
                       : "Disattivato"
-                  : "Attivo";
+                  : monthlyDueSoon
+                    ? "In scadenza"
+                    : "Attivo";
               return (
                 <article key={pass.id} className="member-pass">
                   {poster ? (
@@ -386,8 +479,10 @@ export function AccountPage() {
                         </dl>
                         <p className="member-note">
                           {accessExpired
-                            ? "Abbonamento scaduto: puoi richiedere il rinnovo."
-                            : "Abbonamento di 30 giorni. Rinnova compare solo a scadenza."}
+                            ? "Abbonamento scaduto: puoi rinnovare la quota mensile."
+                            : monthlyDueSoon
+                              ? "La quota mensile sta per scadere: puoi rinnovarla ora."
+                              : "Abbonamento di 30 giorni. Il promemoria e Rinnova compaiono vicino alla scadenza."}
                         </p>
                       </>
                     ) : (
