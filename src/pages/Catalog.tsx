@@ -92,8 +92,6 @@ export function Catalog() {
       { replace: true },
     );
   }
-  const featured = activities[0];
-
   useEffect(() => {
     document.title = "Zoe Academy · Corsi e laboratori";
   }, []);
@@ -110,18 +108,17 @@ export function Catalog() {
             Impara.
           </h1>
           <p className="lede">
-            Corsi, laboratori e workshop a Li Punti. Scegli un’attività e
-            scrivi a Zoe su WhatsApp.
+            Il catalogo di Zoe Academy: scegli le attività che ti interessano e
+            chiedi informazioni all’Associazione Zoe su WhatsApp.
           </p>
         </div>
-        <Link
-          to={`/attivita/${featured.slug}`}
-          className="hero-photos"
-          aria-label={`${featured.title}, apri la scheda`}
-        >
-          <img className="hero-poster" src="/hero/laboratorio.jpg" alt="" />
-          <img className="hero-poster is-second" src="/hero/laboratorio-2.jpg" alt="" />
-        </Link>
+        <div className="hero-photos hero-photos-logo">
+          <img
+            className="hero-academy-logo"
+            src="/brand/academy-emblem.png"
+            alt="Zoe Academy"
+          />
+        </div>
         <div className="hero-bar">
           <p>
             <strong>Via Li Punti 12, Sassari</strong>
@@ -244,7 +241,7 @@ function CourseArt({ activity }: { activity: Activity }) {
   }
 
   const kindLabel = activity.workshop
-    ? "Workshop"
+    ? "Squadra"
     : activity.online
       ? "Online"
       : activity.category === "Laboratorio"

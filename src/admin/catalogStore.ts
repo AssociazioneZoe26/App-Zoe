@@ -158,6 +158,9 @@ export function saveProduct(input: ProductInput, id?: string): CatalogProduct {
         ? uniqueSlug(input.slug, current.id)
         : current.slug,
       stripePriceId: input.stripePriceId?.trim() || undefined,
+      stripePriceIdPack4: input.stripePriceIdPack4?.trim() || undefined,
+      stripePriceIdPack8: input.stripePriceIdPack8?.trim() || undefined,
+      stripePriceIdMonthly: input.stripePriceIdMonthly?.trim() || undefined,
       coursePreviewVideoUrl:
         input.kind === "online" ? input.coursePreviewVideoUrl?.trim() || "" : "",
       coursePreviewSeconds:
@@ -180,6 +183,9 @@ export function saveProduct(input: ProductInput, id?: string): CatalogProduct {
     id: makeId("prod"),
     slug: uniqueSlug(input.slug || input.title),
     stripePriceId: input.stripePriceId?.trim() || undefined,
+    stripePriceIdPack4: input.stripePriceIdPack4?.trim() || undefined,
+    stripePriceIdPack8: input.stripePriceIdPack8?.trim() || undefined,
+    stripePriceIdMonthly: input.stripePriceIdMonthly?.trim() || undefined,
     coursePreviewVideoUrl:
       input.kind === "online" ? input.coursePreviewVideoUrl?.trim() || "" : "",
     coursePreviewSeconds: input.kind === "online" ? input.coursePreviewSeconds : undefined,

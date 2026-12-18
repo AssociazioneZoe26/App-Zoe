@@ -229,6 +229,25 @@ a {
   color: var(--blue);
 }
 
+.nav-links a.nav-link-accent {
+  color: var(--blue-deep);
+  font-weight: 800;
+  background: transparent;
+  text-decoration: underline;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.nav-links a.nav-link-accent:hover,
+.nav-links a.nav-link-accent:focus-visible,
+.nav-links a.nav-link-accent.is-current,
+.nav-links a.nav-link-accent[aria-current="page"] {
+  color: var(--red);
+  background: transparent;
+  text-decoration-color: var(--red);
+}
+
 .nav-item.has-sub {
   position: relative;
 }
@@ -488,6 +507,19 @@ h2 {
   display: flex;
   align-items: flex-end;
   gap: 16px;
+}
+
+.hero-photos-logo {
+  align-items: center;
+  justify-content: flex-start;
+  order: -1;
+}
+
+.hero-academy-logo {
+  display: block;
+  width: min(100%, clamp(160px, 42vw, 280px));
+  height: auto;
+  margin: 0;
 }
 
 .hero-poster {
@@ -2454,6 +2486,35 @@ h2 {
   .hero-poster {
     width: 200px;
     max-width: none;
+  }
+
+  /* Su tablet resta una colonna: logo in alto a sinistra, poi titolo. */
+  @media (max-width: 1024px) {
+    .hero {
+      grid-template-columns: 1fr;
+      align-items: start;
+    }
+
+    .hero-photos-logo {
+      order: -1;
+      justify-self: start;
+      justify-content: flex-start;
+    }
+
+    .hero-academy-logo {
+      width: min(100%, clamp(160px, 36vw, 240px));
+    }
+  }
+
+  @media (min-width: 1025px) {
+    .hero-photos-logo {
+      order: 0;
+      justify-content: flex-end;
+    }
+
+    .hero-academy-logo {
+      width: min(100%, clamp(200px, 36vw, 360px));
+    }
   }
 
   .grid {

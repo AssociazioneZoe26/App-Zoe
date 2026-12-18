@@ -60,12 +60,12 @@ export const sitePages: Record<string, SitePage> = {
         imagePosition: "top",
       },
       {
-        title: "Zoe Academy",
+        title: "Le attività",
         body: "L’offerta formativa in sede e online: LEGO Robotica, Laboratori LEGO, Laboratori di robotica, Coding e droni, Informatica, inglese, Avvicinamento alla LIS, pittura e percorsi STEM. Corsi, laboratori e workshop per bambini, ragazzi e adulti.",
         to: "/academy",
-        cta: "Vai a Zoe Academy",
+        cta: "Vai alle attività",
         image: "/site/zoe-academy.jpg",
-        imageAlt: "Emblema Zoe Academy",
+        imageAlt: "Le attività Zoe",
         imageFit: "natural",
       },
       {
@@ -264,7 +264,7 @@ export const sitePages: Record<string, SitePage> = {
     sections: [
       {
         title: "Titolare del trattamento",
-        body: "Associazione Zoe, Via Li Punti 12, 07100 Sassari. Contatto: info@associazionezoe.org · 347 3814081.",
+        body: "Associazione Zoe, Via Li Punti 12, 07100 Sassari. Contatto: info@associazionezoe.org · 351 727 5629.",
       },
       {
         title: "Dati trattati",

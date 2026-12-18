@@ -148,13 +148,6 @@ export function Layout({
               <Link to="/" className="brand brand-zoe" aria-label="Zoe, torna al sito">
                 <img src="/brand/zoe-logo.png" alt="Zoe" />
               </Link>
-              <Link
-                to="/academy"
-                className="brand brand-academy"
-                aria-label="Zoe Academy, vai alle attività"
-              >
-                <img src="/brand/academy-emblem.png" alt="Zoe Academy" />
-              </Link>
             </div>
             <nav
               id="menu-principale"
@@ -250,6 +243,7 @@ export function Layout({
                         return (
                           [
                             link.logoSrc ? "nav-link-with-logo" : undefined,
+                            link.accent ? "nav-link-accent" : undefined,
                             current ? "is-current" : undefined,
                           ]
                             .filter(Boolean)

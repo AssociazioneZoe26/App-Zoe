@@ -4,6 +4,7 @@ import { getProduct, saveProductAndSync } from "../../admin/catalogStore";
 import {
   catalogKindOptions,
   inferProductOffer,
+  laboratorioOfferOptions,
   priceForOffer,
   pricesForOffer,
   type CatalogKind,
@@ -16,6 +17,12 @@ import {
   MAX_COURSE_LESSONS,
   normalizeLessons,
 } from "../../lib/courseVideo";
+import {
+  STRIPE_PRICE_OPTIONS,
+  formatStripePriceLabel,
+  stripeOptionsForOffer,
+  type StripeOfferFilter,
+} from "../../admin/stripePrices";
 
 const emptyLesson = (): CourseLesson => ({ title: "", url: "" });
 
@@ -44,12 +51,15 @@ const emptyForm = {
   courseDuration: "",
   startsOn: "",
   endsOn: "",
-  offer: "packs" as ProductOffer,
+  offer: "pack4" as ProductOffer,
   price: "",
   pricePack4: "",
   pricePack8: "",
   priceMonthly: "",
   stripePriceId: "",
+  stripePriceIdPack4: "",
+  stripePriceIdPack8: "",
+  stripePriceIdMonthly: "",
 };
 
 function priceToField(value: number | undefined) {
@@ -124,6 +134,9 @@ export function AdminProductFormPage() {
       pricePack8: priceToField(existing.pricePack10),
       priceMonthly: priceToField(existing.priceMonthly),
       stripePriceId: existing.stripePriceId || "",
+      stripePriceIdPack4: existing.stripePriceIdPack4 || "",
+      stripePriceIdPack8: existing.stripePriceIdPack8 || "",
+      stripePriceIdMonthly: existing.stripePriceIdMonthly || "",
     });
   }, [existing]);
 
@@ -133,6 +146,64 @@ export function AdminProductFormPage() {
 
   function update<K extends keyof typeof emptyForm>(key: K, value: (typeof emptyForm)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  type StripeField =
+    | "stripePriceId"
+    | "stripePriceIdPack4"
+    | "stripePriceIdPack8"
+    | "stripePriceIdMonthly";
+
+  /** Associa un Price ID Stripe e propone l’importo in euro sul campo collegato. */
+  function applyStripePrice(
+    priceId: string,
+    stripeField: StripeField,
+    euroField: "price" | "pricePack4" | "pricePack8" | "priceMonthly",
+  ) {
+    if (!priceId) {
+      update(stripeField, "");
+      return;
+    }
+    const option = STRIPE_PRICE_OPTIONS.find((row) => row.priceId === priceId);
+    setForm((prev) => ({
+      ...prev,
+      [stripeField]: option?.priceId || priceId,
+      ...(option ? { [euroField]: String(option.amountEuros) } : null),
+    }));
+  }
+
+  function stripeSelectValue(current: string) {
+    if (!current) return "";
+    if (STRIPE_PRICE_OPTIONS.some((o) => o.priceId === current)) return current;
+    return "__custom__";
+  }
+
+  function renderStripeSelect(
+    current: string,
+    filter: StripeOfferFilter,
+    onPick: (priceId: string) => void,
+  ) {
+    const options = stripeOptionsForOffer(filter);
+    return (
+      <select
+        value={stripeSelectValue(current)}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (value === "__custom__") return;
+          onPick(value);
+        }}
+      >
+        <option value="">Seleziona un prezzo Stripe…</option>
+        {options.map((option) => (
+          <option key={option.priceId} value={option.priceId}>
+            {formatStripePriceLabel(option)}
+          </option>
+        ))}
+        {current && !STRIPE_PRICE_OPTIONS.some((o) => o.priceId === current) ? (
+          <option value="__custom__">Altro: {current}</option>
+        ) : null}
+      </select>
+    );
   }
 
   function onImageUpload(event: ChangeEvent<HTMLInputElement>) {
@@ -172,19 +243,34 @@ export function AdminProductFormPage() {
       setError("Per pubblicare serve la descrizione della scheda.");
       return;
     }
-    const accessOffer =
-      form.kind === "corso" || form.kind === "online" ? "course" : "packs";
-    if (
-      !asDraft &&
-      accessOffer === "packs" &&
-      fieldToPrice(form.pricePack4) == null &&
-      fieldToPrice(form.pricePack8) == null &&
-      fieldToPrice(form.priceMonthly) == null
-    ) {
-      setError("Inserisci almeno un prezzo: 4 ingressi, 8 ingressi o abbonamento mensile.");
-      return;
+    const accessOffer: ProductOffer =
+      form.kind === "corso" || form.kind === "online" ? "course" : form.offer;
+    if (!asDraft && accessOffer !== "course") {
+      const pack4 = fieldToPrice(form.pricePack4);
+      const pack8 = fieldToPrice(form.pricePack8);
+      const monthly = fieldToPrice(form.priceMonthly);
+      if (accessOffer === "pack4" && pack4 == null) {
+        setError("Inserisci il prezzo del pacchetto da 4.");
+        return;
+      }
+      if (accessOffer === "pack8" && pack8 == null) {
+        setError("Inserisci il prezzo del pacchetto da 8.");
+        return;
+      }
+      if (accessOffer === "monthly" && monthly == null) {
+        setError("Inserisci il prezzo dell’abbonamento mensile.");
+        return;
+      }
+      if (accessOffer === "packs" && pack4 == null && pack8 == null && monthly == null) {
+        setError("Inserisci almeno un prezzo: 4 ingressi, 8 ingressi o abbonamento mensile.");
+        return;
+      }
     }
     if (!asDraft && (form.kind === "corso" || form.kind === "online")) {
+      if (fieldToPrice(form.price) == null) {
+        setError("Per pubblicare un corso serve il prezzo.");
+        return;
+      }
       if (!form.startsOn || !form.endsOn) {
         setError("Per un corso servono la data di inizio e la data di fine.");
         return;
@@ -252,7 +338,20 @@ export function AdminProductFormPage() {
           pack8: fieldToPrice(form.pricePack8),
           monthly: fieldToPrice(form.priceMonthly),
         }),
-        stripePriceId: form.stripePriceId.trim() || undefined,
+        stripePriceId:
+          accessOffer === "course" ? form.stripePriceId.trim() || undefined : undefined,
+        stripePriceIdPack4:
+          accessOffer === "pack4" || accessOffer === "packs"
+            ? form.stripePriceIdPack4.trim() || undefined
+            : undefined,
+        stripePriceIdPack8:
+          accessOffer === "pack8" || accessOffer === "packs"
+            ? form.stripePriceIdPack8.trim() || undefined
+            : undefined,
+        stripePriceIdMonthly:
+          accessOffer === "monthly" || accessOffer === "packs"
+            ? form.stripePriceIdMonthly.trim() || undefined
+            : undefined,
       },
       existing?.id,
     );
@@ -356,7 +455,7 @@ export function AdminProductFormPage() {
                     kind === "corso" || kind === "online"
                       ? "course"
                       : prev.offer === "course"
-                        ? "packs"
+                        ? "pack4"
                         : prev.offer,
                 }));
               }}
@@ -659,74 +758,115 @@ export function AdminProductFormPage() {
 
         <fieldset>
           <legend>Offerta e prezzo</legend>
-          <p className="admin-form-note">
-            {isCourseKind
-              ? "Il corso ha un prezzo unico. Inizio e fine si impostano nei dettagli sopra."
-              : "Sulla scheda laboratorio puoi offrire 4 ingressi, 8 ingressi e l’abbonamento mensile. Lascia vuoto il prezzo che non vuoi mostrare."}
-          </p>
-          {form.kind === "corso" || form.kind === "online" || form.offer === "course" ? (
-            <label>
-              Prezzo costo del corso (€)
-              <input
-                type="number"
-                min={0}
-                step={1}
-                value={form.price}
-                onChange={(event) => update("price", event.target.value)}
-                placeholder="Es. 280"
-              />
-            </label>
+          {isCourseKind ? (
+            <>
+              <p className="admin-form-note">
+                Il corso ha un prezzo unico. Inizio e fine si impostano nei dettagli sopra.
+              </p>
+              <label>
+                Prezzo costo del corso (€)
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={form.price}
+                  onChange={(event) => update("price", event.target.value)}
+                  placeholder="Es. 280"
+                />
+              </label>
+              <label>
+                ID prezzo Stripe
+                {renderStripeSelect(form.stripePriceId, "course", (priceId) =>
+                  applyStripePrice(priceId, "stripePriceId", "price"),
+                )}
+              </label>
+            </>
           ) : (
-            <div className="admin-form-row">
+            <>
               <label>
-                Prezzo pacchetto 4 ingressi (€)
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={form.pricePack4}
-                  onChange={(event) => update("pricePack4", event.target.value)}
-                  placeholder="Es. 55"
-                />
+                Tipo di offerta
+                <select
+                  value={form.offer === "course" ? "packs" : form.offer}
+                  onChange={(event) =>
+                    update("offer", event.target.value as ProductOffer)
+                  }
+                >
+                  {laboratorioOfferOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <label>
-                Prezzo pacchetto 8 ingressi (€)
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={form.pricePack8}
-                  onChange={(event) => update("pricePack8", event.target.value)}
-                  placeholder="Es. 100"
-                />
-              </label>
-              <label>
-                Prezzo abbonamento mensile (€)
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={form.priceMonthly}
-                  onChange={(event) => update("priceMonthly", event.target.value)}
-                  placeholder="Es. 45"
-                />
-              </label>
-            </div>
+              <p className="admin-form-note">
+                Scegli pacchetto da 4, da 8 o mensile; poi associa il prezzo Stripe a ogni
+                offerta attiva.
+              </p>
+              {form.offer === "pack4" || form.offer === "packs" ? (
+                <div className="admin-form-row">
+                  <label>
+                    Prezzo pacchetto da 4 (€)
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={form.pricePack4}
+                      onChange={(event) => update("pricePack4", event.target.value)}
+                      placeholder="Es. 50"
+                    />
+                  </label>
+                  <label>
+                    ID Stripe — pacchetto da 4
+                    {renderStripeSelect(form.stripePriceIdPack4, "pack4", (priceId) =>
+                      applyStripePrice(priceId, "stripePriceIdPack4", "pricePack4"),
+                    )}
+                  </label>
+                </div>
+              ) : null}
+              {form.offer === "pack8" || form.offer === "packs" ? (
+                <div className="admin-form-row">
+                  <label>
+                    Prezzo pacchetto da 8 (€)
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={form.pricePack8}
+                      onChange={(event) => update("pricePack8", event.target.value)}
+                      placeholder="Es. 90"
+                    />
+                  </label>
+                  <label>
+                    ID Stripe — pacchetto da 8
+                    {renderStripeSelect(form.stripePriceIdPack8, "pack8", (priceId) =>
+                      applyStripePrice(priceId, "stripePriceIdPack8", "pricePack8"),
+                    )}
+                  </label>
+                </div>
+              ) : null}
+              {form.offer === "monthly" || form.offer === "packs" ? (
+                <div className="admin-form-row">
+                  <label>
+                    Prezzo abbonamento mensile (€)
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={form.priceMonthly}
+                      onChange={(event) => update("priceMonthly", event.target.value)}
+                      placeholder="Es. 45"
+                    />
+                  </label>
+                  <label>
+                    ID Stripe — mensile
+                    {renderStripeSelect(form.stripePriceIdMonthly, "monthly", (priceId) =>
+                      applyStripePrice(priceId, "stripePriceIdMonthly", "priceMonthly"),
+                    )}
+                  </label>
+                </div>
+              ) : null}
+            </>
           )}
-          <label>
-            ID prezzo Stripe
-            <input
-              type="text"
-              value={form.stripePriceId}
-              onChange={(event) => update("stripePriceId", event.target.value)}
-              placeholder="price_…"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          <p className="admin-form-note">
-            Solo anagrafica per il futuro Checkout. Nessun pagamento Stripe collegato ancora.
-          </p>
         </fieldset>
 
         {error ? <p className="admin-form-error">{error}</p> : null}

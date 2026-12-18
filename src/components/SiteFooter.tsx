@@ -9,16 +9,13 @@ export function SiteFooter() {
           <Link to="/" className="footer-logo footer-logo-zoe" aria-label="Zoe">
             <img src="/brand/zoe-logo-white.png" alt="Zoe" />
           </Link>
-          <Link to="/academy" className="footer-logo footer-logo-academy" aria-label="Zoe Academy">
-            <img src="/brand/academy-emblem.png" alt="Zoe Academy" />
-          </Link>
         </div>
 
         <div className="footer-col footer-nav">
           <nav className="footer-links" aria-label="Link sito">
             {siteLinks
               .filter((link) =>
-                ["Zoe Academy", "Squadra di robotica", "Chi siamo", "Contatti"].includes(
+                ["Chi siamo", "Le attività", "Squadra di robotica", "Contatti"].includes(
                   link.label,
                 ),
               )
@@ -61,7 +58,7 @@ export function SiteFooter() {
             <a href="mailto:info@associazionezoe.org">info@associazionezoe.org</a>
           </p>
           <p>
-            <a href="tel:+393473814081">347 3814081</a>
+            <a href="tel:+393517275629">351 727 5629</a>
           </p>
           <p className="footer-legal">
             <Link to="/privacy">Privacy</Link>

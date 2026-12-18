@@ -37,6 +37,9 @@ type ProductRow = {
   price_monthly: number | null;
   price_course: number | null;
   stripe_price_id: string | null;
+  stripe_price_id_pack4: string | null;
+  stripe_price_id_pack8: string | null;
+  stripe_price_id_monthly: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -84,6 +87,9 @@ export function mapProductRowToCatalog(row: ProductRow): CatalogProduct {
     priceMonthly: numOrUndef(row.price_monthly),
     priceCourse: numOrUndef(row.price_course),
     stripePriceId: row.stripe_price_id?.trim() || undefined,
+    stripePriceIdPack4: row.stripe_price_id_pack4?.trim() || undefined,
+    stripePriceIdPack8: row.stripe_price_id_pack8?.trim() || undefined,
+    stripePriceIdMonthly: row.stripe_price_id_monthly?.trim() || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -284,6 +290,9 @@ export async function syncProductToSupabase(product: {
   priceMonthly?: number;
   priceCourse?: number;
   stripePriceId?: string;
+  stripePriceIdPack4?: string;
+  stripePriceIdPack8?: string;
+  stripePriceIdMonthly?: string;
 }) {
   if (!isSupabaseConfigured()) return { ok: false as const, error: "not_configured" };
   const supabase = getSupabase();
@@ -294,7 +303,7 @@ export async function syncProductToSupabase(product: {
       `products/${product.slug}/preview`,
     )) || product.previewImage;
 
-  const row = {
+  const baseRow = {
     slug: product.slug,
     title: product.title,
     eyebrow: product.eyebrow,
@@ -324,8 +333,19 @@ export async function syncProductToSupabase(product: {
     price_pack10: product.pricePack10 ?? null,
     price_monthly: product.priceMonthly ?? null,
     price_course: product.priceCourse ?? null,
-    stripe_price_id: product.stripePriceId?.trim() || null,
   };
+
+  // Invia colonne Stripe solo se valorizzate: se mancano sul DB, ritentiamo senza.
+  const stripeFields: Record<string, string> = {};
+  const courseStripe = product.stripePriceId?.trim();
+  const pack4Stripe = product.stripePriceIdPack4?.trim();
+  const pack8Stripe = product.stripePriceIdPack8?.trim();
+  const monthlyStripe = product.stripePriceIdMonthly?.trim();
+  if (courseStripe) stripeFields.stripe_price_id = courseStripe;
+  if (pack4Stripe) stripeFields.stripe_price_id_pack4 = pack4Stripe;
+  if (pack8Stripe) stripeFields.stripe_price_id_pack8 = pack8Stripe;
+  if (monthlyStripe) stripeFields.stripe_price_id_monthly = monthlyStripe;
+  const row = { ...baseRow, ...stripeFields };
 
   const { data: existing } = await supabase
     .from("products")
@@ -334,16 +354,79 @@ export async function syncProductToSupabase(product: {
     .maybeSingle();
 
   if (existing?.id) {
-    const { error } = await supabase.from("products").update(row).eq("id", existing.id);
-    if (error) return { ok: false as const, error: error.message };
+    const updated = await upsertProductRow("update", row, existing.id as string);
+    if (!updated.ok) return updated;
     const aligned = await alignCourseEntitlements(existing.id as string, product);
     if (!aligned.ok) return aligned;
     return { ok: true as const, id: existing.id as string };
   }
 
-  const { data, error } = await supabase.from("products").insert(row).select("id").single();
-  if (error || !data) return { ok: false as const, error: error?.message || "insert_failed" };
-  return { ok: true as const, id: data.id as string };
+  const inserted = await upsertProductRow("insert", row);
+  if (!inserted.ok) return inserted;
+  return { ok: true as const, id: inserted.id };
+}
+
+function isMissingStripePriceColumn(message: string) {
+  return (
+    /stripe_price_id/i.test(message) &&
+    /does not exist|42703|schema cache|could not find/i.test(message)
+  );
+}
+
+function omitStripeColumns(row: Record<string, unknown>) {
+  const next = { ...row };
+  for (const key of Object.keys(next)) {
+    if (key.startsWith("stripe_price_id")) delete next[key];
+  }
+  return next;
+}
+
+function explainProductSyncError(message: string) {
+  if (isMissingStripePriceColumn(message)) {
+    return "Colonna Stripe non ancora sul database: riprova (sync senza ID Stripe).";
+  }
+  if (/products_has_price|check constraint/i.test(message)) {
+    return "Per pubblicare serve almeno un prezzo (corso, pacchetto o mensile).";
+  }
+  if (/row-level security|RLS|permission denied|42501/i.test(message)) {
+    return "Permessi insufficienti: accedi come Team Zoe e riprova.";
+  }
+  return message;
+}
+
+async function upsertProductRow(
+  mode: "insert" | "update",
+  row: Record<string, unknown>,
+  existingId?: string,
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const supabase = getSupabase();
+  const attempt = async (payload: Record<string, unknown>) => {
+    if (mode === "update" && existingId) {
+      const { error } = await supabase.from("products").update(payload).eq("id", existingId);
+      if (error) return { ok: false as const, error: error.message };
+      return { ok: true as const, id: existingId };
+    }
+    const { data, error } = await supabase.from("products").insert(payload).select("id").single();
+    if (error || !data) {
+      return { ok: false as const, error: error?.message || "insert_failed" };
+    }
+    return { ok: true as const, id: data.id as string };
+  };
+
+  const first = await attempt(row);
+  if (first.ok) return first;
+
+  // Se le colonne Stripe non sono ancora sul DB, ritenta senza quei campi.
+  if (
+    isMissingStripePriceColumn(first.error) &&
+    Object.keys(row).some((key) => key.startsWith("stripe_price_id"))
+  ) {
+    const retry = await attempt(omitStripeColumns(row));
+    if (retry.ok) return retry;
+    return { ok: false, error: explainProductSyncError(retry.error) };
+  }
+
+  return { ok: false, error: explainProductSyncError(first.error) };
 }
 
 /** Le iscrizioni già attive seguono inizio e fine della scheda corso. */

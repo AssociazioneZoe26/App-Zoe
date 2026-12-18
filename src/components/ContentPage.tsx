@@ -28,7 +28,7 @@ const CUSTOM_TARGET = "__custom__";
 const PAGE_TARGETS = [
   { label: "Home", value: "/" },
   { label: "Chi siamo", value: "/chi-siamo" },
-  { label: "Zoe Academy", value: "/academy" },
+  { label: "Le attività", value: "/academy" },
   { label: "Squadra di robotica", value: "/squadra-robotica" },
   { label: "Progetti scuole", value: "/progetti/scuole" },
   { label: "Progetti comuni", value: "/progetti/comuni" },
@@ -41,7 +41,7 @@ const PAGE_TARGETS = [
   { label: "Scarica l’app", value: "/scarica-app" },
   { label: "Accedi", value: "/accedi" },
   { label: "WhatsApp", value: generalWhatsapp },
-  { label: "Chiama", value: "tel:+393473814081" },
+  { label: "Chiama", value: "tel:+393517275629" },
   { label: "Email", value: "mailto:info@associazionezoe.org" },
 ];
 

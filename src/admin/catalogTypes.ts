@@ -54,10 +54,16 @@ export type CatalogProduct = {
   /** Costo del corso intero (€) */
   priceCourse?: number;
   /**
-   * ID prezzo Stripe (price_…), solo anagrafica per il futuro Checkout.
-   * Nessuna chiamata API Stripe finché non si collega il pagamento.
+   * ID prezzo Stripe (price_…), corso/online o offerta unica.
+   * Solo anagrafica finché non si collega il Checkout.
    */
   stripePriceId?: string;
+  /** Stripe Price ID per pacchetto 4 ingressi (laboratorio). */
+  stripePriceIdPack4?: string;
+  /** Stripe Price ID per pacchetto 8 ingressi (laboratorio). */
+  stripePriceIdPack8?: string;
+  /** Stripe Price ID per abbonamento mensile (laboratorio). */
+  stripePriceIdMonthly?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -109,10 +115,13 @@ export function inferProductOffer(source: {
   const pack8 = typeof source.pricePack10 === "number";
   const monthly = typeof source.priceMonthly === "number";
   const course = typeof source.priceCourse === "number";
-  if (pack4 || pack8) return "packs";
+  const labOffers = [pack4, pack8, monthly].filter(Boolean).length;
+  if (labOffers > 1) return "packs";
+  if (pack4) return "pack4";
+  if (pack8) return "pack8";
   if (monthly) return "monthly";
   if (course) return "course";
-  if (source.kind === "laboratorio" || source.kind === "workshop") return "packs";
+  if (source.kind === "laboratorio" || source.kind === "workshop") return "pack4";
   return "course";
 }
 
@@ -144,11 +153,35 @@ export function pricesForOffer(
       priceCourse: undefined,
     };
   }
+  if (offer === "pack4") {
+    return {
+      pricePack5: extra?.pack4 ?? price,
+      pricePack10: undefined,
+      priceMonthly: undefined,
+      priceCourse: undefined,
+    };
+  }
+  if (offer === "pack8") {
+    return {
+      pricePack5: undefined,
+      pricePack10: extra?.pack8 ?? price,
+      priceMonthly: undefined,
+      priceCourse: undefined,
+    };
+  }
+  if (offer === "monthly") {
+    return {
+      pricePack5: undefined,
+      pricePack10: undefined,
+      priceMonthly: extra?.monthly ?? price,
+      priceCourse: undefined,
+    };
+  }
   return {
-    pricePack5: offer === "pack4" ? price : undefined,
-    pricePack10: offer === "pack8" ? price : undefined,
-    priceMonthly: offer === "monthly" ? price : undefined,
-    priceCourse: offer === "course" ? price : undefined,
+    pricePack5: undefined,
+    pricePack10: undefined,
+    priceMonthly: undefined,
+    priceCourse: price,
   };
 }
 
@@ -184,8 +217,14 @@ export function productUsesCourseFee(product: CatalogProduct) {
 }
 
 export const accessOfferOptions: { id: ProductOffer; label: string }[] = [
-  { id: "packs", label: "4, 8 ingressi e abbonamento mensile" },
+  { id: "pack4", label: "Pacchetto da 4" },
+  { id: "pack8", label: "Pacchetto da 8" },
+  { id: "monthly", label: "Abbonamento mensile" },
+  { id: "packs", label: "Più offerte (4, 8 e mensile)" },
 ];
+
+/** Offerte selezionabili sul form laboratorio / squadra. */
+export const laboratorioOfferOptions = accessOfferOptions;
 
 export function paymentChannelLabel(channel: PaymentChannel | undefined) {
   if (channel === "online") return "Pagato online";
@@ -195,7 +234,7 @@ export function paymentChannelLabel(channel: PaymentChannel | undefined) {
 export const catalogKindOptions: { id: CatalogKind; label: string }[] = [
   { id: "laboratorio", label: "Laboratori" },
   { id: "corso", label: "Corsi" },
-  { id: "workshop", label: "Workshop" },
+  { id: "workshop", label: "Squadra" },
   { id: "online", label: "Online" },
 ];
 

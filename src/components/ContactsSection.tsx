@@ -20,7 +20,7 @@ export function ContactsSection({ photo }: { photo?: string }) {
           <a className="contacts-cta-btn contacts-cta-whatsapp" href={generalWhatsapp}>
             WhatsApp
           </a>
-          <a className="contacts-cta-btn contacts-cta-call" href="tel:+393473814081">
+          <a className="contacts-cta-btn contacts-cta-call" href="tel:+393517275629">
             Chiama
           </a>
           <a className="contacts-cta-btn contacts-cta-mail" href="mailto:info@associazionezoe.org">

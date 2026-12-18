@@ -36,8 +36,8 @@ export function productToActivity(product: CatalogProduct): Activity {
     time: product.time || undefined,
     sessions: product.sessions || undefined,
     place: product.place || (online ? "Online" : "Via Li Punti 12, Sassari"),
-    phone: online ? "393515054315" : "393473814081",
-    phoneLabel: online ? "351 5054315" : "347 3814081",
+    phone: "393517275629",
+    phoneLabel: "351 727 5629",
     image: product.previewImage || undefined,
     accent: product.accent,
     teacher: product.teacher || undefined,
@@ -56,7 +56,7 @@ export function productToActivity(product: CatalogProduct): Activity {
 
 function productKindLabel(product: CatalogProduct) {
   if (product.kind === "laboratorio") return "Laboratorio";
-  if (product.kind === "workshop") return "Workshop";
+  if (product.kind === "workshop") return "Squadra";
   if (product.kind === "online") return "Online";
   return "Corso";
 }

@@ -44,7 +44,7 @@ function sourceLabel(source: string) {
 
 function kindLabel(kind: string) {
   if (kind === "laboratorio") return "Laboratorio";
-  if (kind === "workshop") return "Workshop";
+  if (kind === "workshop") return "Squadra";
   if (kind === "online") return "Online";
   return "Corso";
 }

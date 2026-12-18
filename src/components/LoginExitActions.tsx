@@ -4,7 +4,7 @@ export function LoginExitActions() {
   return (
     <div className="login-exit-actions">
       <Link className="login-exit-btn login-exit-btn-yellow" to="/academy">
-        Zoe Academy
+        Le attività
       </Link>
       <Link className="login-exit-btn login-exit-btn-blue" to="/accedi">
         Scelta accesso
