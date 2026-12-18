@@ -14,6 +14,8 @@ import { DEFAULT_PREVIEW_SECONDS, normalizeLessons } from "../lib/courseVideo";
 import { formatCourseDay, formatMeetingCount, isPastEndDate } from "../lib/coursePeriod";
 import { fetchMemberEntryPacks, type MemberEntryPack } from "../lib/entryPacks";
 import { isSupabaseConfigured, getSupabase } from "../lib/supabase";
+import { redirectToStripeCheckout } from "../lib/commerce";
+import { resolveLabOfferPrice } from "../member/labOfferPricing";
 import { useMemberAuth } from "../member/MemberAuthContext";
 import { getPassesForMember } from "../member/passesStore";
 import { syncMemberPassesFromActivations } from "../member/syncMemberPasses";
@@ -58,16 +60,18 @@ export function ActivityPage() {
   const { slug } = useParams();
   const [activity, setActivity] = useState<Activity | undefined>(() => resolveActivity(slug));
   const [catalogReady, setCatalogReady] = useState(false);
-  const { session, ready } = useMemberAuth();
+  const { session, ready, accessToken } = useMemberAuth();
   const [hasCourseAccess, setHasCourseAccess] = useState(false);
   const [productPacks, setProductPacks] = useState<MemberEntryPack[]>([]);
   const [courseSeats, setCourseSeats] = useState<CourseSeat[]>([]);
   const [activeLesson, setActiveLesson] = useState(0);
   const [packRefresh, setPackRefresh] = useState(0);
+  const [purchaseNote, setPurchaseNote] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     setCatalogReady(false);
+    setPurchaseNote("");
     void (async () => {
       const next = await loadActivity(slug);
       if (!cancelled) {
@@ -190,17 +194,44 @@ export function ActivityPage() {
     );
   }
 
-  const isDatedCourse = activity.online || (activity.category === "Corso" && !activity.workshop);
+  const card = activity;
+  const isDatedCourse = card.online || (card.category === "Corso" && !card.workshop);
   const isMember = ready && Boolean(session) && session?.memberStatus === "approved";
-  const offer = activityOffer(activity);
-  const packsOnCard = offer === "packs" || offer === "pack4" || offer === "pack8";
-  const canBuyPack4 = packsOnCard && typeof activity.pricePack5 === "number";
-  const canBuyPack8 = packsOnCard && typeof activity.pricePack10 === "number";
-  const canBuyMonthly =
-    (packsOnCard || offer === "monthly") && typeof activity.priceMonthly === "number";
-  const offerPrice = priceForOffer(activity, offer);
+  const offer = activityOffer(card);
+  const isLabCard =
+    card.category === "Laboratorio" ||
+    Boolean(card.workshop) ||
+    offer === "packs" ||
+    offer === "pack4" ||
+    offer === "pack8" ||
+    offer === "monthly";
+  // Opzioni d’acquisto da prezzi reali (non nascoste se il socio è già attivato).
+  const canBuyPack4 = isLabCard && typeof card.pricePack5 === "number";
+  const canBuyPack8 = isLabCard && typeof card.pricePack10 === "number";
+  const canBuyMonthly = isLabCard && typeof card.priceMonthly === "number";
+  const offerPrice = priceForOffer(card, offer);
+  const hasLabPurchaseOptions = canBuyPack4 || canBuyPack8 || canBuyMonthly;
   const hasPrices =
-    canBuyPack4 || canBuyPack8 || canBuyMonthly || typeof offerPrice === "number";
+    hasLabPurchaseOptions || typeof offerPrice === "number";
+
+  async function startLabPurchase(kind: "pack4" | "pack8" | "monthly") {
+    if (!session || !accessToken) {
+      setPurchaseNote("Sessione scaduta. Accedi di nuovo.");
+      return;
+    }
+    setPurchaseNote("");
+    const offer = resolveLabOfferPrice(kind, card.slug);
+    if (!offer) {
+      setPurchaseNote("Prezzo non trovato per questa offerta.");
+      return;
+    }
+    const result = await redirectToStripeCheckout(accessToken, {
+      productSlug: card.slug,
+      priceOption: offer.priceOption,
+      stripePriceId: offer.stripePriceId,
+    });
+    if (!result.ok) setPurchaseNote(result.error);
+  }
 
   return (
     <Layout variant="academy">
@@ -399,29 +430,25 @@ export function ActivityPage() {
                   <dd>{activity.teacher}</dd>
                 </div>
               ) : null}
-              {!hasCourseAccess && canBuyPack4 ? (
+              {canBuyPack4 ? (
                 <div>
-                  <dt>4 ingressi</dt>
+                  <dt>Pacchetto 4 ingressi</dt>
                   <dd>{formatEuro(activity.pricePack5!)}</dd>
                 </div>
               ) : null}
-              {!hasCourseAccess && canBuyPack8 ? (
+              {canBuyPack8 ? (
                 <div>
-                  <dt>8 ingressi</dt>
+                  <dt>Pacchetto 8 ingressi</dt>
                   <dd>{formatEuro(activity.pricePack10!)}</dd>
                 </div>
               ) : null}
-              {!hasCourseAccess && canBuyMonthly ? (
+              {canBuyMonthly ? (
                 <div>
                   <dt>Abbonamento mensile</dt>
                   <dd>{formatEuro(activity.priceMonthly!)}/mese</dd>
                 </div>
               ) : null}
-              {!hasCourseAccess &&
-              !canBuyPack4 &&
-              !canBuyPack8 &&
-              !canBuyMonthly &&
-              typeof offerPrice === "number" ? (
+              {!hasLabPurchaseOptions && typeof offerPrice === "number" ? (
                 <div>
                   <dt>{offerLabel(offer)}</dt>
                   <dd>
@@ -432,10 +459,56 @@ export function ActivityPage() {
               ) : null}
             </dl>
 
+            {isMember && hasLabPurchaseOptions ? (
+              <div className="purchase-box" aria-label="Opzioni di acquisto laboratorio">
+                <p className="eyebrow eyebrow-red">Acquista</p>
+                <p className="lede">
+                  Ciao {session!.name.split(" ")[0]}
+                  {hasCourseAccess
+                    ? ": puoi acquistare un altro pacchetto o l’abbonamento mensile."
+                    : ": scegli pacchetto da 4, da 8 oppure abbonamento mensile."}
+                </p>
+                <div className="purchase-actions">
+                  {canBuyPack4 ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => void startLabPurchase("pack4")}
+                    >
+                      Pacchetto 4 ingressi · {formatEuro(activity.pricePack5!)}
+                    </button>
+                  ) : null}
+                  {canBuyPack8 ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => void startLabPurchase("pack8")}
+                    >
+                      Pacchetto 8 ingressi · {formatEuro(activity.pricePack10!)}
+                    </button>
+                  ) : null}
+                  {canBuyMonthly ? (
+                    <button
+                      type="button"
+                      className="btn btn-monthly"
+                      onClick={() => void startLabPurchase("monthly")}
+                    >
+                      Abbonamento mensile · {formatEuro(activity.priceMonthly!)}/mese
+                    </button>
+                  ) : null}
+                </div>
+                {purchaseNote ? <p className="purchase-note">{purchaseNote}</p> : null}
+                <p className="fine">
+                  Tocca un’offerta: si apre Stripe con la cifra del pacchetto. Dopo il pagamento
+                  torni in area socio.
+                </p>
+              </div>
+            ) : null}
+
             {hasCourseAccess && isMember ? (
               <div className="detail-discover">
                 <p className="lede">
-                  Ciao {session!.name.split(" ")[0]}, questo corso è già attivo sul tuo account.
+                  Ciao {session!.name.split(" ")[0]}, hai già un accesso attivo su questa scheda.
                 </p>
                 {courseSeats
                   .filter((seat) => !seat.expired)
@@ -508,7 +581,7 @@ export function ActivityPage() {
                   Vai alla tua area
                 </Link>
               </div>
-            ) : isMember ? (
+            ) : isMember && !hasLabPurchaseOptions ? (
               <div className="detail-discover">
                 <p className="lede">
                   Ciao {session!.name.split(" ")[0]}. Il primo pacchetto, corso o laboratorio lo
@@ -526,14 +599,12 @@ export function ActivityPage() {
                   Scrivi su WhatsApp
                 </a>
                 <p className="fine">
-                  Dal tuo account potrai rinnovare l’abbonamento mensile, prendere un nuovo
-                  pacchetto o acquistare un nuovo corso con Stripe.
                   {hasPrices
-                    ? ""
-                    : ` Per questa attività i prezzi non sono ancora online. Numero ${activity.phoneLabel}.`}
+                    ? "Dal tuo account potrai rinnovare o acquistare con Stripe."
+                    : `Per questa attività i prezzi non sono ancora online. Numero ${activity.phoneLabel}.`}
                 </p>
               </div>
-            ) : (
+            ) : !isMember ? (
               <div className="detail-discover">
                 <a
                   className="btn btn-large"
@@ -547,6 +618,20 @@ export function ActivityPage() {
                   Scrivi a Zoe su WhatsApp per diventare socio e accedere a prezzi e iscrizione.
                   Numero {activity.phoneLabel}.
                 </p>
+              </div>
+            ) : (
+              <div className="detail-discover">
+                <Link className="btn btn-large" to="/accedi/associati/area">
+                  Vai alla tua area
+                </Link>
+                <a
+                  className="member-back"
+                  href={activityWhatsapp(activity)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Scrivi su WhatsApp
+                </a>
               </div>
             )}
           </div>

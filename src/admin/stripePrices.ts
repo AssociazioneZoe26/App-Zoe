@@ -97,6 +97,19 @@ export function formatStripePriceLabel(option: StripePriceOption) {
   return `${option.name} — €${option.amountEuros}`;
 }
 
+export function amountForStripePriceId(priceId: string | undefined) {
+  if (!priceId) return undefined;
+  return STRIPE_PRICE_OPTIONS.find((option) => option.priceId === priceId)?.amountEuros;
+}
+
+export function formatEuroAmount(value: number) {
+  return new Intl.NumberFormat("it-IT", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
 export type StripeOfferFilter = "pack4" | "pack8" | "monthly" | "course" | "all";
 
 /** Suggerisce i prezzi Stripe più adatti all’offerta (il resto resta in coda). */
@@ -115,4 +128,20 @@ export function stripeOptionsForOffer(filter: StripeOfferFilter): StripePriceOpt
   const preferred = STRIPE_PRICE_OPTIONS.filter(match);
   const rest = STRIPE_PRICE_OPTIONS.filter((option) => !match(option));
   return [...preferred, ...rest];
+}
+
+/** Price ID Stripe di default per offerta / importo (€) dal CSV Dashboard. */
+export function stripePriceIdForOffer(
+  filter: StripeOfferFilter,
+  amountEuros?: number,
+): string | undefined {
+  if (typeof amountEuros === "number") {
+    const byAmount = stripeOptionsForOffer(filter).find(
+      (option) => option.amountEuros === amountEuros,
+    );
+    if (byAmount) return byAmount.priceId;
+    const anyAmount = STRIPE_PRICE_OPTIONS.find((option) => option.amountEuros === amountEuros);
+    if (anyAmount) return anyAmount.priceId;
+  }
+  return stripeOptionsForOffer(filter)[0]?.priceId;
 }

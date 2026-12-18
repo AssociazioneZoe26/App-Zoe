@@ -1,37 +1,18 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PackQrCode } from "../components/PackQrCode";
 import {
   isEntryPackExhausted,
   type MemberEntryPack,
 } from "../lib/entryPacks";
-import { mockStartStripeCheckout } from "./checkoutScaffold";
+import { MemberRenewOptions } from "./MemberRenewOptions";
 
 type Props = {
   packs: MemberEntryPack[];
   loading: boolean;
-  memberEmail: string;
+  accessToken: string | null;
 };
 
-export function MemberPacksSection({ packs, loading, memberEmail }: Props) {
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [choosingId, setChoosingId] = useState<string | null>(null);
-
-  function buyMore(pack: MemberEntryPack, entries: 4 | 8) {
-    // TODO Stripe: aprire Checkout Session per Price ID pack4 / pack8 del prodotto.
-    const result = mockStartStripeCheckout({
-      kind: "pack_entries",
-      sourceId: pack.id,
-      productId: pack.product_id,
-      activitySlug: pack.product_slug,
-      activityTitle: pack.product_title,
-      memberEmail,
-      entries,
-    });
-    setChoosingId(null);
-    setNotes((current) => ({ ...current, [pack.id]: result.message }));
-  }
-
+export function MemberPacksSection({ packs, loading, accessToken }: Props) {
   return (
     <section className="member-packs">
       <p className="eyebrow">I miei pacchetti</p>
@@ -45,7 +26,6 @@ export function MemberPacksSection({ packs, loading, memberEmail }: Props) {
             const left = Math.max(0, pack.entries_total - pack.entries_used);
             const exhausted = isEntryPackExhausted(pack);
             const usable = pack.status === "active" && left > 0 && !exhausted;
-            const choosing = choosingId === pack.id;
             return (
               <li key={pack.id} className="member-pass">
                 <div className="member-pass-media">
@@ -103,44 +83,26 @@ export function MemberPacksSection({ packs, loading, memberEmail }: Props) {
                         Apri la scheda
                       </Link>
                     ) : null}
-                    {exhausted ? (
-                      <button
-                        type="button"
-                        className="btn member-renew"
-                        onClick={() =>
-                          setChoosingId((current) => (current === pack.id ? null : pack.id))
-                        }
-                      >
-                        Acquista altri ingressi
-                      </button>
-                    ) : null}
                   </div>
-                  {choosing ? (
-                    <div className="member-pack-buy" role="group" aria-label="Scegli pacchetto">
-                      <p className="member-note">
-                        Scegli un nuovo pacchetto. Il pagamento con Stripe arriverà a breve.
+                  {exhausted ? (
+                    <>
+                      <p className="member-reminder-title" style={{ marginTop: 12 }}>
+                        Ingressi terminati
                       </p>
-                      <div className="member-pack-buy-actions">
-                        <button
-                          type="button"
-                          className="btn member-renew"
-                          onClick={() => buyMore(pack, 4)}
-                        >
-                          Pacchetto 4 ingressi
-                        </button>
-                        <button
-                          type="button"
-                          className="btn member-renew"
-                          onClick={() => buyMore(pack, 8)}
-                        >
-                          Pacchetto 8 ingressi
-                        </button>
-                      </div>
-                    </div>
+                      <p className="member-note">
+                        Hai usato tutti i {pack.entries_total} ingressi di «{pack.product_title}».
+                        Paga con Stripe la cifra del nuovo pacchetto.
+                      </p>
+                    </>
                   ) : null}
-                  {notes[pack.id] ? (
-                    <p className="member-renew-note">{notes[pack.id]}</p>
-                  ) : null}
+                  <MemberRenewOptions
+                    openByDefault={exhausted}
+                    compact
+                    accessToken={accessToken}
+                    activitySlug={pack.product_slug}
+                    productId={pack.product_id}
+                    participantId={pack.participant_id}
+                  />
                 </div>
               </li>
             );

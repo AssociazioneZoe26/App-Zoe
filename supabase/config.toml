@@ -19,6 +19,12 @@ additional_redirect_urls = [
 [functions.create-order]
 verify_jwt = true
 
+[functions.create-stripe-checkout]
+verify_jwt = true
+
+[functions.stripe-webhook]
+verify_jwt = false
+
 [functions.mock-confirm-payment]
 verify_jwt = true
 

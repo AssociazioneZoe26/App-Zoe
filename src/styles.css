@@ -4527,9 +4527,32 @@ h2 {
 }
 
 .member-reminder-card {
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-radius: 16px;
   background: var(--page);
+  border: 2px solid var(--line);
+}
+
+.member-reminder-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display, inherit);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--blue-deep);
+}
+
+.member-reminder-pack_exhausted {
+  border-color: var(--sun);
+  background: linear-gradient(180deg, #fff8e6 0%, var(--page) 70%);
+}
+
+.member-reminder-monthly_ended {
+  border-color: var(--coral, #e85d4c);
+  background: linear-gradient(180deg, #fff1ee 0%, var(--page) 70%);
+}
+
+.member-reminder-monthly_ending {
+  border-color: var(--blue-deep);
 }
 
 .member-pack-buy {

@@ -11,15 +11,22 @@ import {
 export function productToActivity(product: CatalogProduct): Activity {
   const online = product.kind === "online";
   const offer = inferProductOffer(product);
-  const prices =
-    offer === "packs"
-      ? {
-          pricePack5: product.pricePack5,
-          pricePack10: product.pricePack10,
-          priceMonthly: product.priceMonthly,
-          priceCourse: undefined,
-        }
-      : pricesForOffer(offer, priceForOffer(product, offer));
+  const isLabOffer =
+    product.kind === "laboratorio" ||
+    product.kind === "workshop" ||
+    offer === "packs" ||
+    offer === "pack4" ||
+    offer === "pack8" ||
+    offer === "monthly";
+  // Laboratorio: mostra sempre tutti i prezzi valorizzati (4 / 8 / mensile).
+  const prices = isLabOffer
+    ? {
+        pricePack5: product.pricePack5,
+        pricePack10: product.pricePack10,
+        priceMonthly: product.priceMonthly,
+        priceCourse: undefined,
+      }
+    : pricesForOffer(offer, priceForOffer(product, offer));
   return {
     slug: product.slug,
     title: product.title,

@@ -237,6 +237,72 @@ export async function createOrder(
   );
 }
 
+/** Crea Checkout Session Stripe e restituisce l’URL di pagamento. */
+export async function createStripeCheckout(
+  accessToken: string,
+  input: {
+    productId?: string;
+    productSlug?: string;
+    priceOption: PriceOption;
+    stripePriceId?: string;
+    participantId?: string | null;
+    successUrl: string;
+    cancelUrl: string;
+  },
+) {
+  return invokeFunction<{
+    orderId: string;
+    url: string;
+    sessionId: string;
+    totalCents: number;
+    stripePriceId: string;
+  }>("create-stripe-checkout", accessToken, input);
+}
+
+/** Avvia Stripe Checkout nel browser (redirect). */
+export async function redirectToStripeCheckout(
+  accessToken: string,
+  input: {
+    productId?: string;
+    productSlug?: string;
+    priceOption: PriceOption;
+    stripePriceId?: string;
+    participantId?: string | null;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const origin = window.location.origin;
+  const successUrl = `${origin}/accedi/associati/area?checkout=success`;
+  const cancelUrl = `${origin}/accedi/associati/area?checkout=cancel`;
+  const result = await createStripeCheckout(accessToken, {
+    ...input,
+    successUrl,
+    cancelUrl,
+  });
+  if (!result.ok) {
+    if (result.error.includes("stripe_not_configured")) {
+      return {
+        ok: false,
+        error: "Pagamenti Stripe non ancora attivi. Contatta Team Zoe.",
+      };
+    }
+    if (result.error.includes("participant_required")) {
+      return {
+        ok: false,
+        error: "Aggiungi prima un bambino in area socio, poi riprova l’acquisto.",
+      };
+    }
+    if (result.error.includes("product_not_found")) {
+      return {
+        ok: false,
+        error: "Scheda non pubblicata online: Team Zoe deve pubblicarla nel catalogo.",
+      };
+    }
+    return { ok: false, error: result.error };
+  }
+  window.location.assign(result.data.url);
+  return { ok: true };
+}
+
 export async function mockConfirmPayment(accessToken: string, orderId: string) {
   return invokeFunction<{ orderId: string; status: string }>(
     "mock-confirm-payment",
