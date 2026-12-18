@@ -3987,6 +3987,19 @@ h2 {
   color: var(--ink);
   background: var(--white);
   width: 100%;
+  min-height: 48px;
+  display: block;
+}
+
+.admin-stripe-fieldset {
+  border-color: var(--sun) !important;
+  background: linear-gradient(180deg, #fff8e6 0%, white 55%) !important;
+}
+
+.admin-stripe-select {
+  margin-top: 8px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .admin-product-form textarea:focus,

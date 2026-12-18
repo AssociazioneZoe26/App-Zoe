@@ -182,10 +182,13 @@ export function AdminProductFormPage() {
     current: string,
     filter: StripeOfferFilter,
     onPick: (priceId: string) => void,
+    selectId: string,
   ) {
     const options = stripeOptionsForOffer(filter);
     return (
       <select
+        id={selectId}
+        className="admin-stripe-select"
         value={stripeSelectValue(current)}
         onChange={(event) => {
           const value = event.target.value;
@@ -757,7 +760,7 @@ export function AdminProductFormPage() {
         </fieldset>
 
         <fieldset>
-          <legend>Offerta e prezzo</legend>
+          <legend>Offerta e prezzo in euro</legend>
           {isCourseKind ? (
             <>
               <p className="admin-form-note">
@@ -773,12 +776,6 @@ export function AdminProductFormPage() {
                   onChange={(event) => update("price", event.target.value)}
                   placeholder="Es. 280"
                 />
-              </label>
-              <label>
-                ID prezzo Stripe
-                {renderStripeSelect(form.stripePriceId, "course", (priceId) =>
-                  applyStripePrice(priceId, "stripePriceId", "price"),
-                )}
               </label>
             </>
           ) : (
@@ -799,72 +796,105 @@ export function AdminProductFormPage() {
                 </select>
               </label>
               <p className="admin-form-note">
-                Scegli pacchetto da 4, da 8 o mensile; poi associa il prezzo Stripe a ogni
-                offerta attiva.
+                Scegli pacchetto da 4, da 8 o mensile. I prezzi Stripe si collegano sotto.
               </p>
               {form.offer === "pack4" || form.offer === "packs" ? (
-                <div className="admin-form-row">
-                  <label>
-                    Prezzo pacchetto da 4 (€)
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      value={form.pricePack4}
-                      onChange={(event) => update("pricePack4", event.target.value)}
-                      placeholder="Es. 50"
-                    />
-                  </label>
-                  <label>
-                    ID Stripe — pacchetto da 4
-                    {renderStripeSelect(form.stripePriceIdPack4, "pack4", (priceId) =>
-                      applyStripePrice(priceId, "stripePriceIdPack4", "pricePack4"),
-                    )}
-                  </label>
-                </div>
+                <label>
+                  Prezzo pacchetto da 4 (€)
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={form.pricePack4}
+                    onChange={(event) => update("pricePack4", event.target.value)}
+                    placeholder="Es. 50"
+                  />
+                </label>
               ) : null}
               {form.offer === "pack8" || form.offer === "packs" ? (
-                <div className="admin-form-row">
-                  <label>
-                    Prezzo pacchetto da 8 (€)
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      value={form.pricePack8}
-                      onChange={(event) => update("pricePack8", event.target.value)}
-                      placeholder="Es. 90"
-                    />
-                  </label>
-                  <label>
-                    ID Stripe — pacchetto da 8
-                    {renderStripeSelect(form.stripePriceIdPack8, "pack8", (priceId) =>
-                      applyStripePrice(priceId, "stripePriceIdPack8", "pricePack8"),
-                    )}
-                  </label>
-                </div>
+                <label>
+                  Prezzo pacchetto da 8 (€)
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={form.pricePack8}
+                    onChange={(event) => update("pricePack8", event.target.value)}
+                    placeholder="Es. 90"
+                  />
+                </label>
               ) : null}
               {form.offer === "monthly" || form.offer === "packs" ? (
-                <div className="admin-form-row">
-                  <label>
-                    Prezzo abbonamento mensile (€)
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      value={form.priceMonthly}
-                      onChange={(event) => update("priceMonthly", event.target.value)}
-                      placeholder="Es. 45"
-                    />
-                  </label>
-                  <label>
-                    ID Stripe — mensile
-                    {renderStripeSelect(form.stripePriceIdMonthly, "monthly", (priceId) =>
-                      applyStripePrice(priceId, "stripePriceIdMonthly", "priceMonthly"),
-                    )}
-                  </label>
-                </div>
+                <label>
+                  Prezzo abbonamento mensile (€)
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={form.priceMonthly}
+                    onChange={(event) => update("priceMonthly", event.target.value)}
+                    placeholder="Es. 45"
+                  />
+                </label>
               ) : null}
+            </>
+          )}
+        </fieldset>
+
+        <fieldset className="admin-stripe-fieldset">
+          <legend>Menu prezzi Stripe</legend>
+          <p className="admin-form-note">
+            Scegli dal menu a tendina il prezzo Stripe da collegare a questa scheda (dal CSV
+            Dashboard). Compila anche l’euro sopra.
+          </p>
+          {isCourseKind ? (
+            <label htmlFor="stripe-course">
+              Prezzo Stripe del corso
+              {renderStripeSelect(
+                form.stripePriceId,
+                "all",
+                (priceId) => applyStripePrice(priceId, "stripePriceId", "price"),
+                "stripe-course",
+              )}
+            </label>
+          ) : (
+            <>
+              {(form.offer === "pack4" || form.offer === "packs") && (
+                <label htmlFor="stripe-pack4">
+                  Stripe — pacchetto da 4
+                  {renderStripeSelect(
+                    form.stripePriceIdPack4,
+                    "all",
+                    (priceId) =>
+                      applyStripePrice(priceId, "stripePriceIdPack4", "pricePack4"),
+                    "stripe-pack4",
+                  )}
+                </label>
+              )}
+              {(form.offer === "pack8" || form.offer === "packs") && (
+                <label htmlFor="stripe-pack8">
+                  Stripe — pacchetto da 8
+                  {renderStripeSelect(
+                    form.stripePriceIdPack8,
+                    "all",
+                    (priceId) =>
+                      applyStripePrice(priceId, "stripePriceIdPack8", "pricePack8"),
+                    "stripe-pack8",
+                  )}
+                </label>
+              )}
+              {(form.offer === "monthly" || form.offer === "packs") && (
+                <label htmlFor="stripe-monthly">
+                  Stripe — abbonamento mensile
+                  {renderStripeSelect(
+                    form.stripePriceIdMonthly,
+                    "all",
+                    (priceId) =>
+                      applyStripePrice(priceId, "stripePriceIdMonthly", "priceMonthly"),
+                    "stripe-monthly",
+                  )}
+                </label>
+              )}
             </>
           )}
         </fieldset>
