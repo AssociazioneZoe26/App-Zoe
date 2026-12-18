@@ -181,15 +181,20 @@ export function Catalog() {
                       <span>
                         {(() => {
                           const offer = catalogOffer(activity);
-                          const packsOnCard =
-                            offer === "packs" || offer === "pack4" || offer === "pack8";
+                          const isLab =
+                            activity.category === "Laboratorio" ||
+                            Boolean(activity.workshop) ||
+                            offer === "packs" ||
+                            offer === "pack4" ||
+                            offer === "pack8" ||
+                            offer === "monthly";
                           const amounts = [
-                            packsOnCard ? activity.pricePack5 : undefined,
-                            packsOnCard ? activity.pricePack10 : undefined,
-                            packsOnCard || offer === "monthly" ? activity.priceMonthly : undefined,
+                            isLab ? activity.pricePack5 : undefined,
+                            isLab ? activity.pricePack10 : undefined,
+                            isLab ? activity.priceMonthly : undefined,
                           ].filter((value): value is number => typeof value === "number");
                           const from = amounts.length ? Math.min(...amounts) : undefined;
-                          if (packsOnCard && amounts.length > 1 && typeof from === "number") {
+                          if (isLab && amounts.length > 1 && typeof from === "number") {
                             const parts = [
                               typeof activity.pricePack5 === "number" ? "4" : null,
                               typeof activity.pricePack10 === "number" ? "8" : null,
@@ -197,13 +202,13 @@ export function Catalog() {
                             ].filter(Boolean);
                             return `Da ${formatEuro(from)} · ${parts.join(", ")}`;
                           }
-                          if (packsOnCard && typeof activity.pricePack5 === "number") {
+                          if (isLab && typeof activity.pricePack5 === "number") {
                             return `Pacchetto 4 ingressi · ${formatEuro(activity.pricePack5)}`;
                           }
-                          if (packsOnCard && typeof activity.pricePack10 === "number") {
+                          if (isLab && typeof activity.pricePack10 === "number") {
                             return `Pacchetto 8 ingressi · ${formatEuro(activity.pricePack10)}`;
                           }
-                          if (typeof activity.priceMonthly === "number") {
+                          if (isLab && typeof activity.priceMonthly === "number") {
                             return `Abbonamento mensile · ${formatEuro(activity.priceMonthly)}/mese`;
                           }
                           return `${offerLabel(offer)} · ${formatEuro(
